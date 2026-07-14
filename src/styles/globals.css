@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-cream font-body text-black antialiased;
+    min-height: 100vh;
+  }
+
+  textarea {
+    @apply font-body;
+  }
+
+  /* Custom scrollbar */
+  ::selection {
+    @apply bg-accent-yellow text-black;
+  }
+}
+
+@layer utilities {
+  .shadow-brutal-hover:hover {
+    box-shadow: 2px 2px 0px #000;
+    transform: translate(2px, 2px);
+  }
+
+  .shadow-brutal-active:active {
+    box-shadow: 1px 1px 0px #000;
+    transform: translate(3px, 3px);
+  }
+}
+
+/* Brutalist skeleton loading */
+.skeleton-box {
+  background: linear-gradient(
+    90deg,
+    #e5e5e5 25%,
+    #f5f5f5 50%,
+    #e5e5e5 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  border: 3px solid #000;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
