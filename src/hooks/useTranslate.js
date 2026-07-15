@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react'
 import { translateText } from '../lib/api'
-import { STYLES, formatUserMessage } from '../lib/prompts'
 
 /**
  * Custom hook to manage translation state.
@@ -32,17 +31,14 @@ export function useTranslate() {
     setOutputText('')
 
     try {
-      const style = STYLES[selectedStyle]
-      const systemPrompt = style.systemPrompt
-      const userMessage = formatUserMessage(text, selectedStyle)
-
-      const result = await translateText(systemPrompt, userMessage)
-      // ensure lowercase output as per spec
-      setOutputText(result.toLowerCase())
+      // Server now owns prompt construction + lowercase enforcement + error framing.
+      const translatedText = await translateText(text, selectedStyle)
+      setOutputText(translatedText)
     } catch (err) {
       console.error('translation error:', err)
       setError(
-        err.message || 'something went wrong. please check your connection and try again.'
+        err.message ||
+          'something went wrong. please check your connection and try again.'
       )
     } finally {
       setIsTranslating(false)

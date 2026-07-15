@@ -12,66 +12,66 @@ All output is forced to lowercase.
 # Install dependencies
 npm install
 
-# Copy the env template and add your API key
-cp .env.example .env
-# then edit .env and set your VITE_NARAROUTER_API_KEY
+# Copy the env template and add your API key (server-side only)
+cp .env.example .env.local
+# then edit .env.local and set NARAROUTER_API_KEY (NO VITE_ prefix)
 
 # Start the dev server
 npm run dev
 ```
 
-The app runs at **http://localhost:3001**.
+The app runs at **http://localhost:3001**. Local `/api/translate` is served by the `api/translate.js` Serverless Function; use `npx vercel dev` (or equivalent) when developing the function path locally.
 
 ---
 
-## API Backend — NaraRouter
+## API Backend — NaraRouter (via Vercel Serverless Function)
 
-The app calls [NaraRouter](https://bynara.id), an OpenAI-compatible AI router, directly from the browser. It uses:
+The app talks to [NaraRouter](https://bynara.id) through a Vercel Serverless Function. The API key stays on the server — the function reads it from `process.env.NARAROUTER_API_KEY` and attaches the `Authorization` header server-side.
 
-- **Endpoint**: `https://router.bynara.id/v1/chat/completions`
-- **Model**: `tencent-hy3`
-- **Format**: OpenAI chat completions (`messages` array with `system` and `user` roles)
+- **Endpoint (browser)** : `POST /api/translate`
+- **Endpoint (server)** : `https://router.bynara.id/v1/chat/completions`
+- **Model**             : `agnes-2.0-flash`
+- **Format**            : OpenAI chat completions (`messages` array with `system` and `user` roles)
+
+### Request / response shape
+
+```jsonc
+// request
+POST /api/translate
+Content-Type: application/json
+
+{ "text": "halo apa kabar", "targetLang": "casual" }
+
+// success (200)
+{ "translatedText": "hey what's up" }
+
+// error (4xx / 5xx)
+{ "error": "translation failed: ..." }
+```
+
+`targetLang` is one of: `formal`, `casual`, `slang`, `genz`. The server picks the matching system prompt and forces the upstream output to lowercase before returning it.
 
 ### Setup
 
-1. Get a NaraRouter API key from [bynara.id](https://bynara.id)
-2. Add it to `.env`:
+1. Get a NaraRouter API key from [bynara.id](https://bynara.id).
+2. Set the key **server-side only** (no `VITE_` prefix):
 
-```env
-VITE_NARAROUTER_API_KEY=sk-nry-your-key-here
-```
+   **Production (Vercel)** — Dashboard → Project → Settings → Environment Variables → add  
+   `NARAROUTER_API_KEY = sk-nry-your-key-here` (tick Production / Preview / Development as needed), then **redeploy**.
 
-> **CORS & development proxy.** NaraRouter's API does **not** return `Access-Control-Allow-Origin` headers (verified by curl preflight), so a plain browser `fetch()` fails with the dreaded `NetworkError when attempting to fetch resource`. To work around this in dev, requests are routed through [Vite's server proxy](https://vitejs.dev/config/server-options.html#server-proxy) — see `vite.config.js`. The key side effect: `src/lib/api.js` uses a *relative* base URL (`/v1`), so the browser sees a same-origin request and skips the CORS preflight entirely. `vite dev` on port 3001 works out of the box.
+   **Local dev** — create `.env.local` (git-ignored) at the project root:
+   ```env
+   NARAROUTER_API_KEY=sk-nry-your-key-here
+   ```
+   …and run `npm run dev`. The `/api/translate` route is routed to `api/translate.js` automatically — locally you can exercise it with `npx vercel dev`.
 
-### Production deployment
+### Why server-side?
 
-The dev proxy only runs while `vite dev` is running. `vite preview` and any static-host deploy (Vercel, Netlify, Cloudflare Pages, GitHub Pages, etc.) will hit CORS again. You need a small **server-side proxy**:
+Storing the key in a `VITE_*` env var bundles the literal value into the JS shipped to every visitor — anyone can read it from DevTools → Sources, and abuse it for as long as the key stays valid. Routing through `/api/translate` keeps `process.env.NARAROUTER_API_KEY` on the server, lets us control rate-limiting / observability later, and means a key rotation only requires a redeploy (no client refresh).
 
-- [Cloudflare Worker](https://developers.cloudflare.com/workers/) (free tier ~100k req/day) — easiest, no servers to manage
-- [Vercel Serverless Function](https://vercel.com/docs/functions) — easy if you're already on Vercel
-- Any tiny Node/Express server you control
+### Error Format (upstream)
 
-Pick one, give it a `/v1/*` route that forwards to `https://router.bynara.id/v1/*` with the `Authorization: Bearer …` header attached server-side, then point `src/lib/api.js`'s `NARAROUTER_BASE` at that path. A server-side proxy also fixes a secondary problem: right now the `VITE_*`-prefixed API key ships inside the JS bundle and is visible to anyone who opens DevTools → Sources on the deployed site — a server proxy keeps the key server-side.
-
-### How It Works
-
-The app sends requests in OpenAI-compatible format:
-
-```json
-{
-  "model": "tencent-hy3",
-  "messages": [
-    { "role": "system", "content": "you are a translator..." },
-    { "role": "user", "content": "translate this: \"...\"" }
-  ]
-}
-```
-
-And parses the standard OpenAI response: `data.choices[0].message.content`.
-
-### Error Format
-
-NaraRouter returns OpenAI-style errors:
+NaraRouter returns OpenAI-style errors, which the serverless function passes through (with a 502 status to the caller):
 
 ```json
 {
@@ -97,6 +97,8 @@ npm run preview  # preview the production build locally
 
 ```
 translator-app/
+├── api/
+│   └── translate.js      # Vercel Serverless Function (server-side NaraRouter call)
 ├── src/
 │   ├── components/       # React components
 │   │   ├── Header.jsx
@@ -107,8 +109,8 @@ translator-app/
 │   ├── hooks/
 │   │   └── useTranslate.js
 │   ├── lib/
-│   │   ├── api.js        # API call helper
-│   │   └── prompts.js    # System prompt templates
+│   │   ├── api.js        # → /api/translate (no API key in client)
+│   │   └── prompts.js    # UI-only style metadata
 │   ├── styles/
 │   │   └── globals.css
 │   ├── App.jsx

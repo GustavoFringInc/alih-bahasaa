@@ -5,16 +5,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3001,
-    proxy: {
-      // NOTE: `/v1` is a RESERVED prefix for NaraRouter traffic. Don't add
-      // app-internal routes that start with `/v1/*` later (analytics,
-      // internal API stubs, etc.) — they'll silently get forwarded to the
-      // translation API instead of being handled by your app.
-      '/v1': {
-        target: 'https://router.bynara.id',
-        changeOrigin: true,
-        secure: true,
-      },
-    },
+    // NOTE: translation calls go through `/api/translate` — a Vercel
+    // Serverless Function (see api/translate.js). In production Vercel
+    // routes /api/* to the function automatically. For local dev run
+    // Vite as usual; the /api/translate route is handled by `vercel dev`
+    // which reads NARAROUTER_API_KEY from .env.local. No /v1 upstream
+    // proxy is needed anymore.
   },
 })
